@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vancomycin Dosing Calculator</title>
+<style>
+  :root{
+    --input-bg:#eef6fc; --input-border:#9ec5e0;
+    --calc-bg:#f4f4f5; --calc-border:#d4d4d8;
+    --green:#15803d; --green-bg:#dcfce7;
+    --amber:#b45309; --amber-bg:#fef3c7;
+    --red:#b91c1c; --red-bg:#fee2e2;
+    --ink:#1f2937; --muted:#6b7280; --accent:#0e5a8a;
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    margin:0;color:var(--ink);background:#fafafa;line-height:1.45}
+  header{background:var(--accent);color:#fff;padding:14px 20px}
+  header h1{margin:0;font-size:1.25rem;font-weight:600}
+  .disclaimer{background:#fff8e1;border-bottom:1px solid #e6d9a8;color:#7a5c00;
+    padding:8px 20px;font-size:.82rem}
+  main{max-width:1000px;margin:0 auto;padding:16px}
+  .tabs{display:flex;gap:8px;margin-bottom:16px}
+  .tabs button{flex:1;padding:10px;font-size:1rem;font-weight:600;border:1px solid #cbd5e1;
+    background:#fff;border-radius:8px;cursor:pointer;color:var(--muted)}
+  .tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  section.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;
+    padding:14px 16px;margin-bottom:14px}
+  section.card h2{margin:0 0 4px;font-size:1rem;color:var(--accent)}
+  section.card .sub{font-size:.8rem;color:var(--muted);margin:0 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px 14px}
+  .field{display:flex;flex-direction:column;gap:3px}
+  .field label{font-size:.78rem;color:var(--muted);font-weight:600}
+  .field .unit{font-weight:400}
+  input,select{padding:7px 8px;font-size:.95rem;border-radius:6px;width:100%}
+  input[type=number],input[type=date],input[type=time],select{
+    border:1px solid var(--input-border);background:var(--input-bg)}
+  .out{padding:7px 8px;font-size:.95rem;border-radius:6px;border:1px solid var(--calc-border);
+    background:var(--calc-bg);min-height:35px}
+  .legend{font-size:.75rem;color:var(--muted);margin-top:8px}
+  .swatch{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 8px}
+  .status{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:.9rem}
+  .st-green{color:var(--green);background:var(--green-bg)}
+  .st-amber{color:var(--amber);background:var(--amber-bg)}
+  .st-red{color:var(--red);background:var(--red-bg)}
+  .st-grey{color:var(--muted);background:var(--calc-bg)}
+  .note{font-size:.8rem;color:var(--muted);background:#f8fafc;border-left:3px solid var(--input-border);
+    padding:6px 10px;border-radius:0 6px 6px 0;margin-top:10px}
+  .headline{font-size:1.05rem;font-weight:700;padding:10px 12px;border-radius:8px;margin-bottom:10px}
+  .hl-green{background:var(--green-bg);color:var(--green)}
+  .hl-amber{background:var(--amber-bg);color:var(--amber)}
+  .hl-red{background:var(--red-bg);color:var(--red)}
+  .hl-grey{background:var(--calc-bg);color:var(--muted)}
+  .dt-pair{display:flex;gap:6px}
+  .dt-pair input{flex:1}
+  details.settings summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:.95rem}
+  details.settings{background:#f0f7fc;border:1px solid var(--input-border);border-radius:10px;
+    padding:12px 16px;margin-bottom:14px}
+  details.settings .grid{margin-top:10px}
+  table.flags{border-collapse:collapse;font-size:.9rem}
+  table.flags td{padding:4px 12px 4px 0}
+  .hidden{display:none}
+  footer{padding:10px 20px 30px;text-align:center;font-size:.75rem;color:var(--muted)}
+  @media(max-width:520px){.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>Vancomycin Dosing Calculator</h1></header>
+<div class="disclaimer"><strong>Disclaimer:</strong> This tool is a clinical decision support aid. All dosing recommendations must be reviewed and verified by a licensed pharmacist before clinical use. This tool does not replace clinical judgment. No patient data is saved — everything is computed live in your browser.</div>
+<main>
+  <div class="tabs">
+    <button id="tab1" class="active" onclick="showMode(1)">Trough-Only</button>
+    <button id="tab2" onclick="showMode(2)">Two-Point Kinetics</button>
+  </div>
+
+  <!-- ============ MODE 1 : TROUGH-ONLY ============ -->
+  <div id="mode1">
+    <details class="settings" open>
+      <summary>Hospital Protocol Settings (editable)</summary>
+      <div class="grid">
+        <div class="field"><label>Goal trough — low <span class="unit">(mg/L)</span></label><input type="number" id="s1_goalLow" value="15" step="0.5"></div>
+        <div class="field"><label>Goal trough — high <span class="unit">(mg/L)</span></label><input type="number" id="s1_goalHigh" value="20" step="0.5"></div>
+        <div class="field"><label>Alternate goal (less severe) — low <span class="unit">(mg/L)</span></label><input type="number" id="s1_altLow" value="10" step="0.5"></div>
+        <div class="field"><label>Alternate goal (less severe) — high <span class="unit">(mg/L)</span></label><input type="number" id="s1_altHigh" value="15" step="0.5"></div>
+        <div class="field"><label>Toxic trough threshold <span class="unit">(mg/L)</span></label><input type="number" id="s1_toxic" value="25" step="0.5"></div>
+        <div class="field"><label>CrCl cap trigger <span class="unit">(mL/min)</span></label><input type="number" id="s1_capTrig" value="125"></div>
+        <div class="field"><label>CrCl cap value <span class="unit">(mL/min)</span></label><input type="number" id="s1_capVal" value="120"></div>
+        <div class="field"><label>Maximum single dose <span class="unit">(mg)</span></label><input type="number" id="s1_maxDose" value="2000" step="250"></div>
+        <div class="field"><label>Loading dose <span class="unit">(mg/kg TBW)</span></label><input type="number" id="s1_loadPerKg" value="20" step="1"></div>
+        <div class="field"><label>Maintenance dose target <span class="unit">(mg/kg TBW)</span></label><input type="number" id="s1_maintPerKg" value="15" step="1"></div>
+        <div class="field"><label>Rounding increment <span class="unit">(mg)</span></label><input type="number" id="s1_round" value="250" step="50"></div>
+      </div>
+      <div class="note">Loading dose 20–25 mg/kg is standard; up to 30 mg/kg may be used for severe/critical illness per your protocol.</div>
+    </details>
+
+    <section class="card">
+      <h2>Patient Information</h2>
+      <div class="grid">
+        <div class="field"><label>Age <span class="unit">(years)</span></label><input type="number" id="p1_age" min="0"></div>
+        <div class="field"><label>Sex</label><select id="p1_sex"><option value="">—</option><option value="M">Male</option><option value="F">Female</option></select></div>
+        <div class="field"><label>Actual body weight — TBW <span class="unit">(kg)</span></label><input type="number" id="p1_tbw" step="0.1" min="0"></div>
+        <div class="field"><label>Height <span class="unit">(cm)</span></label><input type="number" id="p1_ht" step="0.1" min="0"></div>
+        <div class="field"><label>Serum creatinine — SCr <span class="unit">(mg/dL)</span></label><input type="number" id="p1_scr" step="0.01" min="0"></div>
+        <div class="field"><label>Measured CrCl — optional <span class="unit">(mL/min)</span></label><input type="number" id="p1_measCrcl" step="1" min="0" placeholder="overrides calculated"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Weights &amp; Renal Function <span class="sub">(calculated)</span></h2>
+      <div class="grid">
+        <div class="field"><label>IBW <span class="unit">(kg)</span></label><div class="out" id="o1_ibw">—</div></div>
+        <div class="field"><label>AdjBW <span class="unit">(kg)</span></label><div class="out" id="o1_adjbw">—</div></div>
+        <div class="field"><label>% over IBW</label><div class="out" id="o1_pctOver">—</div></div>
+        <div class="field"><label>CrCl weight used <span class="unit">(kg)</span></label><div class="out" id="o1_crclWt">—</div></div>
+        <div class="field"><label>Dosing weight used <span class="unit">(kg)</span></label><div class="out" id="o1_doseWt">—</div></div>
+        <div class="field"><label>CrCl used for dosing <span class="unit">(mL/min)</span></label><div class="out" id="o1_crcl">—</div></div>
+      </div>
+      <div class="note" id="o1_crclNote" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h2>Loading Dose</h2>
+      <div class="grid">
+        <div class="field"><label>Loading dose to give now <span class="unit">(mg)</span></label><div class="out" id="o1_load">—</div></div>
+        <div class="field"><label>Suggested infusion duration</label><div class="out" id="o1_loadInf">—</div></div>
+      </div>
+      <div class="note" id="o1_loadNote" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h2>Initial Maintenance Dose &amp; Interval</h2>
+      <p class="sub">Empiric regimen before any level is available</p>
+      <div class="grid">
+        <div class="field"><label>Maintenance dose <span class="unit">(mg)</span></label><div class="out" id="o1_maint">—</div></div>
+        <div class="field"><label>Suggested interval</label><div class="out" id="o1_interval">—</div></div>
+        <div class="field"><label>Suggested infusion duration</label><div class="out" id="o1_maintInf">—</div></div>
+      </div>
+      <div class="note">Draw first trough 30–60 minutes prior to the 4th dose of the regimen.</div>
+    </section>
+
+    <section class="card">
+      <h2>Trough-Based Dose Adjustment</h2>
+      <div class="grid">
+        <div class="field"><label>Current dose <span class="unit">(mg)</span></label><input type="number" id="a1_dose" step="250" min="0"></div>
+        <div class="field"><label>Current interval <span class="unit">(hours)</span></label><input type="number" id="a1_int" step="1" min="1"></div>
+        <div class="field"><label>Goal trough range</label>
+          <select id="a1_goalSel"><option value="default">Default</option><option value="alt">Alternate — less severe</option></select></div>
+        <div class="field"><label>Target trough for calculation <span class="unit">(mg/L)</span></label><input type="number" id="a1_target" step="0.5" min="0"></div>
+        <div class="field"><label>Measured trough <span class="unit">(mg/L)</span></label><input type="number" id="a1_meas" step="0.1" min="0"></div>
+      </div>
+      <div style="margin-top:12px" class="grid">
+        <div class="field"><label>Trough status</label><div class="out" id="o1_troughStatus">—</div></div>
+        <div class="field"><label>Current TDD <span class="unit">(mg/day)</span></label><div class="out" id="o1_tdd">—</div></div>
+        <div class="field"><label>New recommended dose <span class="unit">(mg)</span></label><div class="out" id="o1_newDose">—</div></div>
+      </div>
+      <div class="note">This proportional formula assumes the interval stays the same — if you also change the interval, the achieved trough will differ from this simple ratio. Trough must be drawn at or near steady state (prior to the 4th dose) for this formula to be valid. Target trough defaults to the midpoint of the selected goal range; you can overwrite it with a specific number.</div>
+    </section>
+  </div>
+
+  <!-- ============ MODE 2 : TWO-POINT KINETICS ============ -->
+  <div id="mode2" class="hidden">
+    <details class="settings" open>
+      <summary>Hospital Protocol Settings (editable)</summary>
+      <div class="grid">
+        <div class="field"><label>Target AUC24 — low <span class="unit">(mg·h/L)</span></label><input type="number" id="s2_aucLow" value="400" step="10"></div>
+        <div class="field"><label>Target AUC24 — high <span class="unit">(mg·h/L)</span></label><input type="number" id="s2_aucHigh" value="600" step="10"></div>
+        <div class="field"><label>Rounding increment <span class="unit">(mg)</span></label><input type="number" id="s2_round" value="250" step="50"></div>
+        <div class="field"><label>HOLD+WAIT threshold — half-life <span class="unit">(hours)</span></label><input type="number" id="s2_hlThresh" value="24" step="1"></div>
+        <div class="field"><label>Predicted trough alert threshold <span class="unit">(mg/L)</span></label><input type="number" id="s2_troughAlert" value="20" step="0.5"></div>
+        <div class="field"><label>Minimum single dose <span class="unit">(mg)</span></label><input type="number" id="s2_minDose" value="250" step="250"></div>
+        <div class="field"><label>Maximum single dose <span class="unit">(mg)</span></label><input type="number" id="s2_maxDose" value="3000" step="250"></div>
+        <div class="field"><label>Minimum interval <span class="unit">(hours)</span></label><input type="number" id="s2_minInt" value="8" step="1"></div>
+        <div class="field"><label>Maximum interval <span class="unit">(hours)</span></label><input type="number" id="s2_maxInt" value="72" step="1"></div>
+      </div>
+    </details>
+
+    <section class="card">
+      <h2>Patient Information <span class="sub">(reference only — CrCl does not drive the AUC calculation)</span></h2>
+      <div class="grid">
+        <div class="field"><label>Age <span class="unit">(years)</span></label><input type="number" id="p2_age" min="0"></div>
+        <div class="field"><label>Sex</label><select id="p2_sex"><option value="">—</option><option value="M">Male</option><option value="F">Female</option></select></div>
+        <div class="field"><label>Actual body weight — TBW <span class="unit">(kg)</span></label><input type="number" id="p2_tbw" step="0.1" min="0"></div>
+        <div class="field"><label>Height <span class="unit">(cm)</span></label><input type="number" id="p2_ht" step="0.1" min="0"></div>
+        <div class="field"><label>Serum creatinine — SCr <span class="unit">(mg/dL)</span></label><input type="number" id="p2_scr" step="0.01" min="0"></div>
+        <div class="field"><label>Reference weight to display</label>
+          <select id="p2_wtSel"><option value="abw">ABW (actual)</option><option value="ibw">IBW</option><option value="adjbw">AdjBW</option></select></div>
+      </div>
+      <div class="grid" style="margin-top:10px">
+        <div class="field"><label>IBW <span class="unit">(kg)</span></label><div class="out" id="o2_ibw">—</div></div>
+        <div class="field"><label>AdjBW <span class="unit">(kg)</span></label><div class="out" id="o2_adjbw">—</div></div>
+        <div class="field"><label>Reference weight <span class="unit">(kg)</span></label><div class="out" id="o2_refWt">—</div></div>
+        <div class="field"><label>CrCl (Cockcroft-Gault, reference) <span class="unit">(mL/min)</span></label><div class="out" id="o2_crcl">—</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Current Regimen</h2>
+      <div class="grid">
+        <div class="field"><label>Current dose <span class="unit">(mg)</span></label><input type="number" id="r2_dose" step="250" min="0"></div>
+        <div class="field"><label>Dosing interval τ <span class="unit">(hours)</span></label><input type="number" id="r2_tau" step="1" min="1"></div>
+        <div class="field"><label>Infusion duration t<sub>inf</sub> <span class="unit">(hours)</span></label><input type="number" id="r2_tinf" step="0.5" min="0.25"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Measured Levels &amp; Timing</h2>
+      <p class="sub">Enter actual dates and times — elapsed hours are computed for you. <strong>No dose may be given between C1 and C2.</strong></p>
+      <div class="grid">
+        <div class="field"><label>Infusion start — date &amp; time</label>
+          <div class="dt-pair"><input type="date" id="t2_startD"><input type="time" id="t2_startT"></div></div>
+        <div class="field"><label>Infusion end <span class="unit">(calculated)</span></label><div class="out" id="o2_infEnd">—</div></div>
+        <div class="field"><label>C1 — first level <span class="unit">(mg/L)</span></label><input type="number" id="l2_c1" step="0.1" min="0"></div>
+        <div class="field"><label>C1 draw — date &amp; time</label>
+          <div class="dt-pair"><input type="date" id="t2_c1D"><input type="time" id="t2_c1T"></div></div>
+        <div class="field"><label>C2 — second level <span class="unit">(mg/L)</span></label><input type="number" id="l2_c2" step="0.1" min="0"></div>
+        <div class="field"><label>C2 draw — date &amp; time</label>
+          <div class="dt-pair"><input type="date" id="t2_c2D"><input type="time" id="t2_c2T"></div></div>
+        <div class="field"><label>t<sub>post</sub> — infusion end → C1 <span class="unit">(hours)</span></label><div class="out" id="o2_tpost">—</div></div>
+        <div class="field"><label>Δt — C1 → C2 <span class="unit">(hours)</span></label><div class="out" id="o2_dt">—</div></div>
+      </div>
+      <div class="note" id="o2_timingErr" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h2>Calculated PK Parameters</h2>
+      <div class="grid">
+        <div class="field"><label>Ke <span class="unit">(h⁻¹)</span></label><div class="out" id="o2_ke">—</div></div>
+        <div class="field"><label>Half-life t½ <span class="unit">(hours)</span></label><div class="out" id="o2_thalf">—</div></div>
+        <div class="field"><label>Cmax — true peak <span class="unit">(mg/L)</span></label><div class="out" id="o2_cmax">—</div></div>
+        <div class="field"><label>Cmin — true trough <span class="unit">(mg/L)</span></label><div class="out" id="o2_cmin">—</div></div>
+        <div class="field"><label>Vd <span class="unit">(L)</span></label><div class="out" id="o2_vd">—</div></div>
+        <div class="field"><label>CL <span class="unit">(L/h)</span></label><div class="out" id="o2_cl">—</div></div>
+        <div class="field"><label>Current AUC24 <span class="unit">(mg·h/L)</span></label><div class="out" id="o2_auc">—</div></div>
+        <div class="field"><label>AUC status</label><div class="out" id="o2_aucStatus">—</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recommended Regimen</h2>
+      <div class="grid" style="margin-bottom:10px">
+        <div class="field"><label>Target AUC24 <span class="unit">(mg·h/L)</span></label><input type="number" id="a2_target" step="10" min="0"></div>
+        <div class="field"><label>Protocol range (reference)</label><div class="out" id="o2_targetRef">400 – 600 mg·h/L</div></div>
+      </div>
+      <div class="headline hl-grey" id="o2_recHeadline">Enter levels and timing above to generate a recommendation.</div>
+      <div class="grid">
+        <div class="field"><label>Recommended dose <span class="unit">(mg)</span></label><div class="out" id="o2_recDose">—</div></div>
+        <div class="field"><label>Recommended interval <span class="unit">(hours)</span></label><div class="out" id="o2_recInt">—</div></div>
+        <div class="field"><label>Predicted AUC24 <span class="unit">(mg·h/L)</span></label><div class="out" id="o2_recAuc">—</div></div>
+        <div class="field"><label>Predicted trough <span class="unit">(mg/L)</span></label><div class="out" id="o2_recTrough">—</div></div>
+      </div>
+      <div class="note" id="o2_recNote" style="display:none"></div>
+    </section>
+
+    <section class="card">
+      <h2>Safety Flags</h2>
+      <table class="flags">
+        <tr><td>Ke check</td><td id="f2_ke"><span class="status st-grey">—</span></td></tr>
+        <tr><td>Half-life check</td><td id="f2_hl"><span class="status st-grey">—</span></td></tr>
+        <tr><td>Timing check</td><td id="f2_time"><span class="status st-grey">—</span></td></tr>
+      </table>
+    </section>
+  </div>
+
+  <div class="legend">
+    <strong>Legend:</strong>
+    <span class="swatch" style="background:var(--input-bg);border:1px solid var(--input-border)"></span> editable input
+    <span class="swatch" style="background:var(--calc-bg);border:1px solid var(--calc-border)"></span> calculated (read-only)
+    <span class="swatch" style="background:var(--green-bg)"></span> in range / OK
+    <span class="swatch" style="background:var(--amber-bg)"></span> borderline / needs judgment
+    <span class="swatch" style="background:var(--red-bg)"></span> out of range / hold / error
+  </div>
+</main>
+<footer>Clinical decision support aid — verify all recommendations before use. Nothing entered here is saved or transmitted.</footer>
+
+<script>
+"use strict";
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : null; };
+const fmt = (x,d=1) => (x===null||!isFinite(x)) ? "—" : x.toFixed(d);
+const roundTo = (x,inc) => inc>0 ? Math.round(x/inc)*inc : Math.round(x);
+const badge = (txt,cls) => `<span class="status ${cls}">${txt}</span>`;
+
+function showMode(m){
+  $("mode1").classList.toggle("hidden", m!==1);
+  $("mode2").classList.toggle("hidden", m!==2);
+  $("tab1").classList.toggle("active", m===1);
+  $("tab2").classList.toggle("active", m===2);
+}
+
+function weights(sex,ht,tbw){
+  if(sex===""||ht===null||tbw===null) return null;
+  const ibw = (sex==="M"?50:45.5) + 0.9*(ht-152);
+  const adjbw = ibw + 0.4*(tbw-ibw);
+  const pctOver = (tbw-ibw)/ibw;
+  return {ibw,adjbw,pctOver};
+}
+function crclWeight(w,tbw){
+  if(tbw < w.ibw) return {wt:tbw,label:"TBW (underweight)"};
+  if(w.pctOver > 0.20) return {wt:w.adjbw,label:"AdjBW (>20% over IBW)"};
+  return {wt:w.ibw,label:"IBW"};
+}
+function cockcroftGault(age,sex,scr,wt){
+  if(age===null||sex===""||scr===null||scr<=0||wt===null) return null;
+  let c = ((140-age)*wt)/(72*scr);
+  if(sex==="F") c *= 0.85;
+  return c;
+}
+function infusionDuration(dose){
+  if(dose===null) return "—";
+  if(dose<=1000) return "1 hour";
+  if(dose<=1500) return "1.5 hours";
+  if(dose<=2000) return "2 hours";
+  return "2.5 hours";
+}
+
+// ---------- MODE 1 ----------
+const M1_IDS = ["s1_goalLow","s1_goalHigh","s1_altLow","s1_altHigh","s1_toxic","s1_capTrig","s1_capVal",
+  "s1_maxDose","s1_loadPerKg","s1_maintPerKg","s1_round","p1_age","p1_sex","p1_tbw","p1_ht","p1_scr",
+  "p1_measCrcl","a1_dose","a1_int","a1_target","a1_meas"];
+
+function intervalTable(age,crcl){
+  // bands: >50 | 41–50 | 31–40 | ≤30
+  const col = crcl>50?0 : crcl>=41?1 : crcl>=31?2 : 3;
+  let cells;
+  if(age>=70)      cells=["q24h","q24–48h","Dose by level","Dose by level"];
+  else if(age>=30) cells=["q12h","q24h","q24–48h","Dose by level"];
+  else             cells=["q8–12h","q12–24h","q24–48h","Dose by level"];
+  return cells[col];
+}
+
+function calcMode1(){
+  const sex=$("p1_sex").value, age=num("p1_age"), tbw=num("p1_tbw"), ht=num("p1_ht"), scr=num("p1_scr");
+  const inc=num("s1_round")||250, maxDose=num("s1_maxDose")||2000;
+  const w = weights(sex,ht,tbw);
+
+  $("o1_ibw").textContent = w?fmt(w.ibw):"—";
+  $("o1_adjbw").textContent = w?fmt(w.adjbw):"—";
+  $("o1_pctOver").textContent = w?fmt(w.pctOver*100,0)+" %":"—";
+  $("o1_doseWt").textContent = tbw!==null?fmt(tbw)+" (TBW — always used for mg/kg dosing)":"—";
+
+  let crclUsed=null, note="";
+  if(w){
+    const cw = crclWeight(w,tbw);
+    $("o1_crclWt").textContent = fmt(cw.wt)+" — "+cw.label;
+    const calc = cockcroftGault(age,sex,scr,cw.wt);
+    const meas = num("p1_measCrcl");
+    if(meas!==null){ crclUsed=meas; note="Using measured CrCl ("+fmt(meas,0)+" mL/min) instead of calculated."; }
+    else if(calc!==null){
+      crclUsed=calc;
+      const trig=num("s1_capTrig"), cap=num("s1_capVal");
+      if(trig!==null && cap!==null && calc>trig){
+        crclUsed=cap;
+        note="Calculated CrCl "+fmt(calc,0)+" mL/min exceeds the cap trigger ("+fmt(trig,0)+") — capped at "+fmt(cap,0)+" mL/min for dosing.";
+      }
+    }
+  } else { $("o1_crclWt").textContent="—"; }
+  $("o1_crcl").textContent = crclUsed!==null?fmt(crclUsed,0):"—";
+  $("o1_crclNote").style.display = note?"block":"none";
+  $("o1_crclNote").textContent = note;
+
+  // Loading dose
+  const perKg=num("s1_loadPerKg");
+  if(tbw!==null && perKg!==null){
+    const raw = roundTo(tbw*perKg,inc);
+    const give = Math.min(raw,maxDose);
+    $("o1_load").textContent = fmt(give,0)+" mg";
+    $("o1_loadInf").textContent = infusionDuration(give);
+    if(raw>maxDose){
+      $("o1_loadNote").style.display="block";
+      $("o1_loadNote").textContent="Calculated loading dose is "+fmt(raw,0)+" mg, above the max single dose. Give "+fmt(give,0)+" mg now, then "+fmt(raw-give,0)+" mg in 4–6 hours.";
+    } else $("o1_loadNote").style.display="none";
+  } else { $("o1_load").textContent="—"; $("o1_loadInf").textContent="—"; $("o1_loadNote").style.display="none"; }
+
+  // Initial maintenance
+  const mPerKg=num("s1_maintPerKg");
+  if(tbw!==null && mPerKg!==null){
+    const md = Math.min(roundTo(tbw*mPerKg,inc),maxDose);
+    $("o1_maint").textContent = fmt(md,0)+" mg";
+    $("o1_maintInf").textContent = infusionDuration(md);
+  } else { $("o1_maint").textContent="—"; $("o1_maintInf").textContent="—"; }
+  if(age!==null && crclUsed!==null){
+    const iv = intervalTable(age,crclUsed);
+    $("o1_interval").innerHTML = iv==="Dose by level"
+      ? badge("Dose by level","st-amber")+' <span style="font-size:.78rem;color:var(--muted)">do not use a fixed scheduled interval; individualize by level</span>'
+      : "<strong>"+iv+"</strong>";
+  } else $("o1_interval").textContent="—";
+
+  // Trough adjustment
+  const dose=num("a1_dose"), intv=num("a1_int"), meas=num("a1_meas"), target=num("a1_target");
+  const goalAlt = $("a1_goalSel").value==="alt";
+  const gLow = goalAlt?num("s1_altLow"):num("s1_goalLow");
+  const gHigh = goalAlt?num("s1_altHigh"):num("s1_goalHigh");
+  const toxic = num("s1_toxic");
+
+  let tdd=null;
+  if(dose!==null && intv!==null && intv>0){ tdd = dose*(24/intv); }
+  $("o1_tdd").textContent = tdd!==null?fmt(tdd,0):"—";
+
+  if(meas!==null && gLow!==null && gHigh!==null && toxic!==null){
+    let st,cls;
+    if(meas>=toxic){st="TOXIC – HOLD";cls="st-red";}
+    else if(meas>gHigh){st="Above Target";cls="st-red";}
+    else if(meas<gLow){st="Below Target";cls="st-amber";}
+    else {st="In Target";cls="st-green";}
+    $("o1_troughStatus").innerHTML = badge(st,cls);
+    if(st==="TOXIC – HOLD"){
+      $("o1_newDose").innerHTML = badge("HOLD","st-red")+' <span style="font-size:.78rem;color:var(--muted)">Hold next dose, recheck level</span>';
+    } else if(tdd!==null && target!==null && meas>0){
+      const newTDD = tdd*(target/meas);
+      const newDose = Math.min(roundTo(newTDD*intv/24,inc),maxDose);
+      $("o1_newDose").innerHTML = "<strong>"+fmt(newDose,0)+" mg</strong> q"+fmt(intv,0)+"h";
+    } else $("o1_newDose").textContent="—";
+  } else { $("o1_troughStatus").textContent="—"; $("o1_newDose").textContent="—"; }
+}
+
+function setTargetDefault(){
+  const alt = $("a1_goalSel").value==="alt";
+  const lo = alt?num("s1_altLow"):num("s1_goalLow");
+  const hi = alt?num("s1_altHigh"):num("s1_goalHigh");
+  if(lo!==null&&hi!==null) $("a1_target").value = ((lo+hi)/2).toFixed(1).replace(/\.0$/,"");
+  calcMode1();
+}
+
+// ---------- MODE 2 ----------
+const M2_IDS = ["s2_aucLow","s2_aucHigh","s2_round","s2_hlThresh","s2_troughAlert","s2_minDose","s2_maxDose",
+  "s2_minInt","s2_maxInt","p2_age","p2_sex","p2_tbw","p2_ht","p2_scr","p2_wtSel","r2_dose","r2_tau","r2_tinf",
+  "t2_startD","t2_startT","t2_c1D","t2_c1T","t2_c2D","t2_c2T","l2_c1","l2_c2","a2_target"];
+const STD_INTERVALS=[8,12,18,24,36,48,72];
+
+function dt(idD,idT){
+  const d=$(idD).value, t=$(idT).value;
+  if(!d||!t) return null;
+  const x=new Date(d+"T"+t);
+  return isNaN(x.getTime())?null:x;
+}
+const hoursBetween=(a,b)=>(b-a)/3600000;
+const fmtDT=x=>x?x.toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—";
+
+function setFlag(id,txt,cls){ $(id).innerHTML=badge(txt,cls); }
+
+function calcMode2(){
+  // reference patient info
+  const sex=$("p2_sex").value, age=num("p2_age"), tbw=num("p2_tbw"), ht=num("p2_ht"), scr=num("p2_scr");
+  const w=weights(sex,ht,tbw);
+  $("o2_ibw").textContent=w?fmt(w.ibw):"—";
+  $("o2_adjbw").textContent=w?fmt(w.adjbw):"—";
+  let refWt=null;
+  if(w){
+    const sel=$("p2_wtSel").value;
+    refWt = sel==="ibw"?w.ibw : sel==="adjbw"?w.adjbw : tbw;
+    $("o2_refWt").textContent=fmt(refWt)+" ("+sel.toUpperCase()+")";
+    const cw=crclWeight(w,tbw);
+    const cg=cockcroftGault(age,sex,scr,cw.wt);
+    $("o2_crcl").textContent=cg!==null?fmt(cg,0):"—";
+  } else { $("o2_refWt").textContent="—"; $("o2_crcl").textContent="—"; }
+
+  // settings
+  const aucLow=num("s2_aucLow")??400, aucHigh=num("s2_aucHigh")??600, inc=num("s2_round")||250;
+  const hlThresh=num("s2_hlThresh")??24, troughAlert=num("s2_troughAlert")??20;
+  const minDose=num("s2_minDose")??250, maxDose=num("s2_maxDose")??3000;
+  const minInt=num("s2_minInt")??8, maxInt=num("s2_maxInt")??72;
+  $("o2_targetRef").textContent=fmt(aucLow,0)+" – "+fmt(aucHigh,0)+" mg·h/L";
+
+  // regimen + levels + timing
+  const dose=num("r2_dose"), tau=num("r2_tau"), tinf=num("r2_tinf");
+  const c1=num("l2_c1"), c2=num("l2_c2");
+  const start=dt("t2_startD","t2_startT"), c1t=dt("t2_c1D","t2_c1T"), c2t=dt("t2_c2D","t2_c2T");
+
+  let infEnd=null, tpost=null, deltaT=null, timingErr="";
+  if(start && tinf!==null){ infEnd=new Date(start.getTime()+tinf*3600000); }
+  $("o2_infEnd").textContent=fmtDT(infEnd);
+  if(infEnd && c1t){ tpost=hoursBetween(infEnd,c1t); }
+  if(c1t && c2t){ deltaT=hoursBetween(c1t,c2t); }
+  $("o2_tpost").textContent=tpost!==null?fmt(tpost,2):"—";
+  $("o2_dt").textContent=deltaT!==null?fmt(deltaT,2):"—";
+  if(tpost!==null && tpost<0) timingErr="ERROR: C1 drawn during infusion (C1 draw time is before the end of the infusion).";
+  if(deltaT!==null && deltaT<=0) timingErr=(timingErr?timingErr+" ":"")+"ERROR: C2 must be drawn after C1.";
+  $("o2_timingErr").style.display=timingErr?"block":"none";
+  $("o2_timingErr").textContent=timingErr;
+
+  const timingOK = tpost!==null && deltaT!==null && !timingErr;
+  setFlag("f2_time", timingErr?"Timing error":"OK", timingErr?"st-red":(timingOK?"st-green":"st-grey"));
+
+  // PK
+  const clearPK=()=>{["o2_ke","o2_thalf","o2_cmax","o2_cmin","o2_vd","o2_cl","o2_auc"].forEach(i=>$(i).textContent="—");
+    $("o2_aucStatus").textContent="—";};
+  const clearRec=(msg,cls)=>{ $("o2_recHeadline").className="headline "+cls; $("o2_recHeadline").textContent=msg;
+    ["o2_recDose","o2_recInt","o2_recAuc","o2_recTrough"].forEach(i=>$(i).textContent="—");
+    $("o2_recNote").style.display="none"; };
+
+  if(!(timingOK && c1!==null && c2!==null && c1>0 && c2>0 && dose!==null && tau!==null && tinf!==null)){
+    clearPK(); setFlag("f2_ke","—","st-grey"); setFlag("f2_hl","—","st-grey");
+    clearRec("Enter levels and timing above to generate a recommendation.","hl-grey");
+    return;
+  }
+
+  const ke=Math.log(c1/c2)/deltaT;
+  if(ke<=0){
+    clearPK(); $("o2_ke").innerHTML=badge("ERROR","st-red");
+    setFlag("f2_ke","ERROR: C2 ≥ C1 — check levels or timing","st-red"); setFlag("f2_hl","—","st-grey");
+    clearRec("ERROR: C2 ≥ C1 — check levels or timing. Calculation stopped.","hl-red");
+    return;
+  }
+  setFlag("f2_ke","OK","st-green");
+
+  const thalf=0.693/ke;
+  const cmax=c1/Math.exp(-ke*tpost);
+  const cmin=cmax*Math.exp(-ke*(tau-tinf));
+  const vd=(dose*(1-Math.exp(-ke*tinf)))/(tinf*ke*(cmax-cmin*Math.exp(-ke*tinf)));
+  const cl=vd*ke;
+  const tdd=dose*(24/tau);
+  const auc=tdd/cl;
+
+  $("o2_ke").textContent=fmt(ke,5);
+  $("o2_thalf").textContent=fmt(thalf,1);
+  $("o2_cmax").textContent=fmt(cmax,1);
+  $("o2_cmin").textContent=fmt(cmin,1);
+  $("o2_vd").textContent=fmt(vd,0);
+  $("o2_cl").textContent=fmt(cl,2);
+  $("o2_auc").textContent=fmt(auc,0);
+  const aucSt = auc<aucLow?["Below Target","st-amber"] : auc>aucHigh?["Above Target","st-red"] : ["In Target","st-green"];
+  $("o2_aucStatus").innerHTML=badge(aucSt[0],aucSt[1]);
+
+  // target AUC (default midpoint, editable)
+  if($("a2_target").value===""){ $("a2_target").value=((aucLow+aucHigh)/2).toFixed(0); }
+  const target=num("a2_target");
+  if(target===null||target<=0){ clearRec("Enter a target AUC24.","hl-grey"); setFlag("f2_hl","—","st-grey"); return; }
+
+  // HOLD+WAIT
+  if(thalf>hlThresh){
+    setFlag("f2_hl","HOLD+WAIT — t½ "+fmt(thalf,1)+" h exceeds "+fmt(hlThresh,0)+" h","st-red");
+    clearRec("HOLD NEXT DOSE — half-life "+fmt(thalf,1)+" hours exceeds the "+fmt(hlThresh,0)+"-hour threshold.","hl-red");
+    $("o2_recNote").style.display="block";
+    $("o2_recNote").textContent="The drug is accumulating (clearance is very low relative to the dosing interval). Hold further doses and redraw a level in 3–5 days before resuming.";
+    return;
+  }
+  setFlag("f2_hl","OK","st-green");
+
+  // steady-state prediction for a candidate regimen
+  const predict=(d,t)=>{
+    const cmaxSS=(d*(1-Math.exp(-ke*tinf)))/(tinf*ke*vd*(1-Math.exp(-ke*t)));
+    const cminSS=cmaxSS*Math.exp(-ke*(t-tinf));
+    return {auc:(d*24/t)/cl, trough:cminSS};
+  };
+  const newTDD=tdd*(target/auc);
+
+  // Approach A — adjust dose, keep interval
+  const doseA=roundTo(newTDD*tau/24,inc);
+  const pA=predict(doseA,tau);
+  const okA = doseA>=minDose && doseA<=maxDose && Math.abs(pA.auc-target)/target<=0.15;
+
+  // Approach B — adjust interval, keep dose
+  const rawInt=dose*24/newTDD;
+  const intB=STD_INTERVALS.reduce((a,b)=>Math.abs(b-rawInt)<Math.abs(a-rawInt)?b:a);
+  const pB=predict(dose,intB);
+  const okB = intB>=minInt && intB<=maxInt && Math.abs(pB.auc-target)/target<=0.15;
+
+  let hl,cls,rDose,rInt,rP;
+  if(okA){ hl="Adjust dose, keep interval"; cls="hl-green"; rDose=doseA; rInt=tau; rP=pA; }
+  else if(okB){ hl="Adjust interval, keep dose"; cls="hl-green"; rDose=dose; rInt=intB; rP=pB; }
+  else {
+    clearRec("CONSULT PHARMACIST — neither a standard dose nor interval adjustment reaches the target AUC within your hospital's configured limits. A custom regimen may be needed.","hl-amber");
+    return;
+  }
+  $("o2_recHeadline").className="headline "+cls;
+  $("o2_recHeadline").textContent=hl+": "+fmt(rDose,0)+" mg q"+fmt(rInt,0)+"h";
+  $("o2_recDose").textContent=fmt(rDose,0)+" mg";
+  $("o2_recInt").textContent="q"+fmt(rInt,0)+"h";
+  $("o2_recAuc").textContent=fmt(rP.auc,0);
+  const highTrough=rP.trough>troughAlert;
+  $("o2_recTrough").innerHTML=fmt(rP.trough,1)+(highTrough?" "+badge("above "+fmt(troughAlert,0)+" mg/L","st-amber"):"");
+  if(highTrough){
+    $("o2_recNote").style.display="block";
+    $("o2_recNote").textContent="Predicted steady-state trough exceeds the alert threshold ("+fmt(troughAlert,0)+" mg/L) — weigh nephrotoxicity risk and consider an interval-based alternative.";
+  } else $("o2_recNote").style.display="none";
+}
+
+// ---------- wiring ----------
+M1_IDS.forEach(id=>$(id).addEventListener("input",calcMode1));
+$("a1_goalSel").addEventListener("change",setTargetDefault);
+["s1_goalLow","s1_goalHigh","s1_altLow","s1_altHigh"].forEach(id=>$(id).addEventListener("input",()=>{
+  // keep target default in sync only if user hasn't typed a custom value matching neither midpoint
+  setTargetDefault();
+}));
+M2_IDS.forEach(id=>$(id).addEventListener("input",calcMode2));
+$("p2_wtSel").addEventListener("change",calcMode2);
+setTargetDefault();
+calcMode1();
+calcMode2();
+</script>
+</body>
+</html>
